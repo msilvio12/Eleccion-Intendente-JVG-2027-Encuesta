@@ -159,7 +159,7 @@
     }
   }, err => console.error(err));
 
-  // Contador de visitas (1 por sesión, para que refrescar no infle el número)
+  // Contador de visitas 
   try {
     if (!sessionStorage.getItem("visitaContada")) {
       sessionStorage.setItem("visitaContada", "1");
