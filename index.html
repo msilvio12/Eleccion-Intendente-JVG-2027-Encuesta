@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Encuesta a intendente</title>
+<style>
+  :root { --bg:#edf0f7; --card:#e7e6e6; --text:#1d2433; --muted:#6b7488; --accent:#2563eb; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:900px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { text-align:center; font-size:1.6rem; margin:8px 0 4px; }
+  .sub { text-align:center; color:var(--muted); margin:0 0 24px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:16px; }
+  .cand { background:var(--card); border-radius:16px; padding:14px; text-align:center; box-shadow:0 2px 8px rgba(0,0,0,.08); transition:transform .15s; }
+  .votable { cursor:pointer; }
+  .votable:hover { transform:translateY(-4px); box-shadow:0 6px 16px rgba(0,0,0,.14); }
+  .foto { width:100%; aspect-ratio:1/1; border-radius:12px; object-fit:cover; background:#f3f4f5; display:flex; align-items:center; justify-content:center; font-size:2.5rem; font-weight:700; color:#8a94a8; }
+  .nombre { font-weight:600; margin-top:10px; }
+  .partido { color:var(--muted); font-size:.85rem; }
+  .resultado { margin-top:10px; display:none; }
+  .barra { height:10px; background:#e5e9f2; border-radius:99px; overflow:hidden; }
+  .barra > div { height:100%; background:var(--accent); width:0; transition:width .6s; }
+  .pct { font-size:1.4rem; font-weight:700; margin-top:6px; }
+  .votos { font-size:.8rem; color:var(--muted); }
+  .mostrar .resultado { display:block; }
+  .elegido { outline:3px solid var(--accent); }
+  .mensaje { text-align:center; margin:20px 0 0; color:var(--muted); min-height:1.4em; }
+  .pie { text-align:center; margin-top:28px; font-size:.85rem; color:var(--muted); }
+  .error { color:#b91c1c; }
+  .copyright { text-align:center; margin-top:24px; padding-top:16px; border-top:1px solid #e5e9f2; font-size:.8rem; color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>¿ QUIEN QUERES QUE SEA EL PROXIMO INTENDENTE DE J.V.GONZALEZ?</h1>
+  <p class="sub">Tocá la foto del candidato que elijas para votar</p>
+  <div class="grid" id="grid"></div>
+  <p class="mensaje" id="mensaje"></p>
+  <p class="pie" id="pie"></p>
+  <footer class="copyright">© Todos los derechos reservados. 2026/2027</footer>
+</main>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getFirestore, doc, setDoc, increment, onSnapshot }
+    from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  
+  const firebaseConfig = {
+    apiKey: "AIzaSyBt7mzvIYoN4k4D_w5xgSlZ6_yZ5n6TTFI",
+    authDomain: "intendente-de-jvg-2027.firebaseapp.com",
+    projectId: "intendente-de-jvg-2027",
+    storageBucket: "intendente-de-jvg-2027.firebasestorage.app",
+    messagingSenderId: "412575656814",
+    appId: "1:412575656814:web:5e1b5aed44d70b1a3cef7f"
+  };
+
+ 
+  const candidatos = [
+    { nombre: "IRMA CARO", partido: "Partido A", foto: "asset/irmacaro.jpeg" },
+    { nombre: "JUAN D. AGUIRRE", partido: "Partido B", foto: "asset/juaniloaguirre.jpeg" },
+    { nombre: "BETINA NAVARRO", partido: "Partido C", foto: "asset/betinanavarro.jpeg" },
+    { nombre: "JUAN P. CUELLAR", partido: "Partido D", foto: "asset/pablocuellar.jpeg" },
+    { nombre: "OTROS", partido: "Partido E", foto: "asset/otros.jpeg" }
+  ].slice(0, 5);
+
+ 
+  const MOSTRAR_VISITAS = true;
+
+  const MODO_PRUEBA = location.protocol === "file:" ||
+  ["localhost", "127.0.0.1", ""].includes(location.hostname);
+
+  /* ================================================================ */
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const ref = doc(db, "encuesta", "datos");
+
+  const grid = document.getElementById("grid");
+  const mensaje = document.getElementById("mensaje");
+  const pie = document.getElementById("pie");
+
+  let yaVoto = false;
+  let votoPor = null;
+  try { votoPor = localStorage.getItem("votoPor"); yaVoto = votoPor !== null; } catch (e) {}
+
+  // Armar tarjetas
+  candidatos.forEach((c, i) => {
+    const card = document.createElement("div");
+    card.className = "cand votable";
+    card.id = "cand" + i;
+
+    const img = document.createElement("img");
+    img.className = "foto";
+    img.alt = c.nombre;
+    img.src = c.foto;
+    img.onerror = () => {
+      const ph = document.createElement("div");
+      ph.className = "foto";
+      ph.textContent = c.nombre.split(" ").map(p => p[0]).join("").slice(0, 2).toUpperCase();
+      img.replaceWith(ph);
+    };
+
+    card.appendChild(img);
+    card.insertAdjacentHTML("beforeend",
+      `<div class="nombre">${c.nombre}</div>
+       <div class="partido">${c.partido}</div>
+       <div class="resultado">
+         <div class="barra"><div id="barra${i}"></div></div>
+         <div class="pct" id="pct${i}">0%</div>
+         <div class="votos" id="votos${i}">0 votos</div>
+       </div>`);
+
+    card.addEventListener("click", () => votar(i));
+    grid.appendChild(card);
+  });
+
+  function mostrarResultados() {
+    grid.classList.add("mostrar");
+    if (votoPor !== null) document.getElementById("cand" + votoPor)?.classList.add("elegido");
+  }
+  if (yaVoto) { mostrarResultados(); mensaje.textContent = "¡Gracias por votar! Estos son los resultados en vivo."; }
+
+  async function votar(i) {
+    try {
+      if (MODO_PRUEBA) {
+  votoPor = String(i);
+  mostrarResultados();
+  mensaje.textContent = "Modo prueba: tu voto NO se guardó. Recargá la página para volver a probar.";
+  return;
+}
+      await setDoc(ref, { ["v" + i]: increment(1) }, { merge: true });
+      yaVoto = true;
+      votoPor = String(i);
+      try { localStorage.setItem("votoPor", votoPor); } catch (e) {}
+      mostrarResultados();
+      mensaje.textContent = "¡Gracias por votar! Estos son los resultados en vivo.";
+    } catch (e) {
+      console.error(e);
+      mensaje.innerHTML = '<span class="error">No se pudo registrar el voto. Probá de nuevo.</span>';
+    }
+  }
+
+  // Resultados en vivo
+  onSnapshot(ref, snap => {
+    if (!snap.exists()) return;
+    const d = snap.data();
+    const votos = candidatos.map((_, i) => d["v" + i] || 0);
+    const total = votos.reduce((a, b) => a + b, 0);
+    votos.forEach((v, i) => {
+      const pct = total ? (v / total) * 100 : 0;
+      document.getElementById("barra" + i).style.width = pct + "%";
+      document.getElementById("pct" + i).textContent = pct.toFixed(1) + "%";
+      document.getElementById("votos" + i).textContent = v + (v === 1 ? " voto" : " votos");
+    });
+    if (MOSTRAR_VISITAS) {
+      pie.textContent = `Votos totales: ${total} · Visitas: ${d.visitas || 0}`;
+    }
+  }, err => console.error(err));
+
+  // Contador de visitas (1 por sesión, para que refrescar no infle el número)
+  try {
+    if (!sessionStorage.getItem("visitaContada")) {
+      sessionStorage.setItem("visitaContada", "1");
+      setDoc(ref, { visitas: increment(1) }, { merge: true }).catch(console.error);
+    }
+  } catch (e) {
+    setDoc(ref, { visitas: increment(1) }, { merge: true }).catch(console.error);
+  }
+</script>
+</body>
+</html>
