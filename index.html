@@ -123,24 +123,29 @@
   if (yaVoto) { mostrarResultados(); mensaje.textContent = "¡Gracias por votar! Estos son los resultados en vivo."; }
 
   async function votar(i) {
-    try {
-      if (MODO_PRUEBA) {
-  votoPor = String(i);
-  mostrarResultados();
-  mensaje.textContent = "Modo prueba: tu voto NO se guardó. Recargá la página para volver a probar.";
-  return;
-}
-      await setDoc(ref, { ["v" + i]: increment(1) }, { merge: true });
-      yaVoto = true;
-      votoPor = String(i);
-      try { localStorage.setItem("votoPor", votoPor); } catch (e) {}
-      mostrarResultados();
-      mensaje.textContent = "¡Gracias por votar! Estos son los resultados en vivo.";
-    } catch (e) {
-      console.error(e);
-      mensaje.innerHTML = '<span class="error">No se pudo registrar el voto. Probá de nuevo.</span>';
-    }
+  if (yaVoto) {
+    mensaje.textContent = "Ya votaste desde este dispositivo.";
+    return;
   }
+  try {
+    if (MODO_PRUEBA) {
+      votoPor = String(i);
+      mostrarResultados();
+      mensaje.textContent = "Modo prueba: tu voto NO se guardó. Recargá la página para volver a probar.";
+      return;
+    }
+    await setDoc(ref, { ["v" + i]: increment(1) }, { merge: true });
+    yaVoto = true;
+    votoPor = String(i);
+    try { localStorage.setItem("votoPor", votoPor); } catch (e) {}
+    mostrarResultados();
+    mensaje.textContent = "¡Gracias por votar! Estos son los resultados en vivo.";
+  } catch (e) {
+    console.error(e);
+    mensaje.innerHTML = '<span class="error">No se pudo registrar el voto. Probá de nuevo.</span>';
+  }
+}
+  
 
   // Resultados en vivo
   onSnapshot(ref, snap => {
